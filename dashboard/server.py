@@ -27,8 +27,8 @@ def page():
         gpu = f"{100*vram/memory:.0f}%" if memory else "Unknown"
         rows.append(f"<tr><td>{html.escape(model)}<small>{html.escape(run)}</small></td>"
                     f"<td>{len(data)}</td><td><progress max='100' value='{accuracy}'></progress> {accuracy:.0f}%</td>"
-                    f"<td>{latency:.0f}</td><td>{cold:.0f}</td><td>{speed:.1f}</td>"
-                    f"<td>{memory/2**30:.2f}</td><td>{gpu}</td></tr>")
+                    f"<td>{latency:.0f}</td><td>{format(cold, '.0f') if cold else '—'}</td><td>{format(speed, '.1f') if speed else '—'}</td>"
+                    f"<td>{format(memory/2**30, '.2f') if memory else '—'}</td><td>{gpu}</td></tr>")
         categories = defaultdict(list)
         for r in data:
             categories[r["expected"]].append(r["correct"].lower() == "true")
