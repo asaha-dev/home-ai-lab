@@ -25,7 +25,9 @@ def page():
         memory = max((int(r["memory_bytes"] or 0) for r in data), default=0)
         vram = max((int(r["vram_bytes"] or 0) for r in data), default=0)
         gpu = f"{100*vram/memory:.0f}%" if memory else "Unknown"
-        rows.append(f"<tr><td>{html.escape(model)}<small>{html.escape(run)}</small></td>"
+        provider = "LM Studio" if model.startswith("LM Studio / ") else "Ollama"
+        display_model = model.removeprefix("LM Studio / ")
+        rows.append(f"<tr><td>{provider}</td><td>{html.escape(display_model)}<small>{html.escape(run)}</small></td>"
                     f"<td>{len(data)}</td><td><progress max='100' value='{accuracy}'></progress> {accuracy:.0f}%</td>"
                     f"<td>{latency:.0f}</td><td>{format(cold, '.0f') if cold else '—'}</td><td>{format(speed, '.1f') if speed else '—'}</td>"
                     f"<td>{format(memory/2**30, '.2f') if memory else '—'}</td><td>{gpu}</td></tr>")
@@ -33,8 +35,8 @@ def page():
         for r in data:
             categories[r["expected"]].append(r["correct"].lower() == "true")
         detail = " · ".join(f"{html.escape(k)}: {sum(v)}/{len(v)}" for k,v in categories.items())
-        rows.append(f"<tr class='detail'><td colspan='8'>{detail}</td></tr>")
-    body = "".join(rows) or "<tr><td colspan='8'>No completed benchmark runs yet.</td></tr>"
+        rows.append(f"<tr class='detail'><td colspan='9'>{detail}</td></tr>")
+    body = "".join(rows) or "<tr><td colspan='9'>No completed benchmark runs yet.</td></tr>"
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="refresh" content="15"><title>Home AI Lab</title>
@@ -49,7 +51,7 @@ th{{font-size:12px;color:#586779}}progress{{width:70px;accent-color:#287d83}}.de
 </style></head><body><main><div class="badge">LOCAL ONLY / BENCHMARKS</div><h1>Home AI Lab</h1>
 <p>Model routing evaluation · Refreshes every 15 seconds · Completed CSV runs only</p>
 <section class="panel"><h2>Routing performance</h2><table><thead><tr>
-<th>Model / run</th><th>Tests</th><th>Accuracy</th><th>Warm median (ms)</th><th>Cold (ms)</th>
+<th>Provider</th><th>Model / run</th><th>Tests</th><th>Accuracy</th><th>Warm median (ms)</th><th>Cold (ms)</th>
 <th>Tokens/s</th><th>Memory (GiB)</th><th>GPU allocation</th></tr></thead><tbody>{body}</tbody></table></section>
 <p>Cold means first request after unloading. Warm median excludes that request. GPU allocation is reported by Ollama, not measured utilization. Partial runs may cover fewer categories. No data leaves this server.</p>
 </main></body></html>"""
