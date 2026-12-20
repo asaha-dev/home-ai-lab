@@ -9,14 +9,28 @@ from pathlib import Path
 ROOT = Path.home() / "home-ai-data" / "benchmarks"
 
 
-def page():
+def page(view='models'):
     groups = defaultdict(list)
     for path in sorted(ROOT.glob("routing-*.csv")):
         with path.open(encoding="utf-8", newline="") as handle:
             for row in csv.DictReader(handle):
                 groups[(path.name, row["model"])].append(row)
+    entries = list(reversed(list(groups.items())))
+    if view != "history":
+        latest = {}
+        for key, data in entries:
+            if len(data) >= 100:
+                latest.setdefault(key[1], (key, data))
+        entries = list(latest.values())
+    if view == "providers":
+        aliases = {"gemma3:4b": "gemma-3-4b-it", "LM Studio / gemma-3-4b-it": "gemma-3-4b-it"}
+        counts = defaultdict(set)
+        for (_, model), data in entries:
+            counts[aliases.get(model, model)].add(model.startswith("LM Studio / "))
+        entries = [(key, data) for key, data in entries if len(counts[aliases.get(key[1], key[1])]) > 1]
+        entries.sort(key=lambda item: aliases.get(item[0][1], item[0][1]))
     rows = []
-    for (run, model), data in reversed(list(groups.items())):
+    for (run, model), data in entries:
         accuracy = 100 * statistics.mean(r["correct"].lower() == "true" for r in data)
         warm = [r for r in data if r["cold"].lower() != "true"]
         latency = statistics.median(float(r["wall_ms"]) for r in warm) if warm else 0
@@ -37,6 +51,8 @@ def page():
         detail = " · ".join(f"{html.escape(k)}: {sum(v)}/{len(v)}" for k,v in categories.items())
         rows.append(f"<tr class='detail'><td colspan='9'>{detail}</td></tr>")
     body = "".join(rows) or "<tr><td colspan='9'>No completed benchmark runs yet.</td></tr>"
+    heading = {"models": "Latest complete runs", "providers": "Matched model families across providers", "history": "All benchmark runs"}[view]
+    nav = " ".join(f'<a class="{ "active" if view == key else "" }" href="{url}">{label}</a>' for key, url, label in [("models", "/", "Model comparison"), ("providers", "/providers", "Provider comparison"), ("history", "/history", "Run history")])
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="refresh" content="15"><title>Home AI Lab</title>
@@ -47,22 +63,23 @@ p,small{{color:#586779}}small{{display:block;font-size:11px;margin-top:6px}}
 .panel{{background:white;border:1px solid #dce2e8;border-radius:12px;padding:20px;overflow:auto}}
 table{{border-collapse:collapse;width:100%;white-space:nowrap}}th,td{{text-align:left;padding:14px;border-bottom:1px solid #e4e9ee}}
 th{{font-size:12px;color:#586779}}progress{{width:70px;accent-color:#287d83}}.detail td{{font-size:12px;color:#586779;padding-top:4px}}
-.badge{{font-size:12px;color:#287d83}}a{{color:#287d83}}
+nav{{display:flex;gap:12px;margin:24px 0}}nav a{{padding:10px 14px;text-decoration:none;border-radius:6px}}nav a.active{{background:#287d83;color:white}}.badge{{font-size:12px;color:#287d83}}a{{color:#287d83}}
 </style></head><body><main><div class="badge">LOCAL ONLY / BENCHMARKS</div><h1>Home AI Lab</h1>
 <p>Model routing evaluation · Refreshes every 15 seconds · Completed CSV runs only</p>
-<section class="panel"><h2>Routing performance</h2><table><thead><tr>
+<nav>{nav}</nav><section class="panel"><h2>{heading}</h2><table><thead><tr>
 <th>Provider</th><th>Model / run</th><th>Tests</th><th>Accuracy</th><th>Warm median (ms)</th><th>Cold (ms)</th>
 <th>Tokens/s</th><th>Memory (GiB)</th><th>GPU allocation</th></tr></thead><tbody>{body}</tbody></table></section>
-<p>Cold means first request after unloading. Warm median excludes that request. GPU allocation is reported by Ollama, not measured utilization. Partial runs may cover fewer categories. No data leaves this server.</p>
+<p>Cold means first request after unloading. Warm median excludes that request. GPU allocation is reported by Ollama, not measured utilization. Partial runs may cover fewer categories. Provider comparison matches known model families, not verified identical weights or templates. No data leaves this server.</p>
 </main></body></html>"""
 
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path != "/":
+        views = {"/": "models", "/providers": "providers", "/history": "history"}
+        if self.path not in views:
             self.send_error(404)
             return
-        data = page().encode("utf-8")
+        data = page(views[self.path]).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
